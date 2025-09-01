@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # AURA CONSOLE Backend
+  aura-console:
+    build:
+      context: .
+      target: production
+    ports:
+      - "8001:8001"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8001
+      - DEBUG=true
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=sqlite:///./data/sovr_console.db
+      - LOG_LEVEL=INFO
+    volumes:
+      - ./data:/app/data
+      - ./.env:/app/.env
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - sovr-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    networks:
+      - sovr-network
+    command: redis-server --appendonly yes
+
+  # TigerBeetle Ledger (if using)
+  tigerbeetle:
+    image: tigerbeetle/tigerbeetle:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - tigerbeetle-data:/data
+    restart: unless-stopped
+    networks:
+      - sovr-network
+    command: --cluster=0 --replica=0 --addresses=0.0.0.0:3000
+
+  # Nginx Reverse Proxy (for production)
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/ssl:/etc/nginx/ssl
+    depends_on:
+      - aura-console
+    restart: unless-stopped
+    networks:
+      - sovr-network
+
+volumes:
+  redis-data:
+  tigerbeetle-data:
+
+networks:
+  sovr-network:
+    driver: bridge
